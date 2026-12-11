@@ -2,13 +2,13 @@ services:
   - type: web
     name: sell-dwell-api
     runtime: python
-    rootDir: lms-backend
+    rootDir: sell-dwell-backend
     buildCommand: pip install -r requirements.txt && alembic upgrade head
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
       - key: APP_NAME
-        value: LMS Webhook Service
+        value: Sell.dwell
       - key: APP_ENV
         value: production
       - key: DEBUG
@@ -46,7 +46,7 @@ services:
   - type: worker
     name: sell-dwell-worker
     runtime: python
-    rootDir: lms-backend
+    rootDir: sell-dwell-backend
     buildCommand: pip install -r requirements.txt
     startCommand: arq app.workers.lead_tasks.WorkerSettings
     envVars:

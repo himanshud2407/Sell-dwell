@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sell.dwell Lead Capture — Website SDK &amp; WebForms</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- Top Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a href="/dashboard" class="text-xs font-medium text-slate-500 hover:text-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">
+          ← Dashboard
+        </a>
+        <div>
+          <div class="text-[11px] text-slate-400">Sell.dwell / Lead Capture / Website SDK &amp; WebForms</div>
+          <h1 class="text-lg font-semibold text-slate-900">Sell.dwell Lead Capture — Web Forms</h1>
+          <p class="text-xs text-slate-500">Create embeddable website forms (<code>data-form-id</code>) and capture leads directly into your dashboard</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <a href="/lead-sync" class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-medium text-xs">
+          Meta / Lead Sources
+        </a>
+        <button onclick="loadForms()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-medium text-xs">
+          Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-xs font-medium"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- 1. Website Tracking Script -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">1. Website Form SDK Script (Auto-Capture + Embeds)</h2>
+          <p class="text-xs text-slate-500">Paste this once before <code>&lt;/body&gt;</code>. Any existing <code>&lt;form&gt;</code> with phone/email is auto-captured, and any <code>&lt;div data-form-id="..."&gt;</code> renders below.</p>
+        </div>
+        <button onclick="copyText(document.getElementById('globalScriptCode').textContent, 'Tracking script copied!')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-xs font-medium">
+          Copy Script
+        </button>
+      </div>
+      <pre id="globalScriptCode" class="bg-slate-900 text-emerald-300 text-xs p-3 rounded-lg overflow-x-auto"></pre>
+    </section>
+
+    <!-- 2. Embeddable Webforms (data-form-id) -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-5">
+      <div>
+        <h2 class="text-sm font-semibold text-slate-900">2. Embeddable Webforms (<code>data-form-id</code>)</h2>
+        <p class="text-xs text-slate-500">Create a form, copy its <code>&lt;div data-form-id="..."&gt;</code> snippet onto your website, and receive leads in your dashboard.</p>
+      </div>
+
+      <!-- Create Form -->
+      <form id="createWebForm" class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Form ID (<code>data-form-id</code>) *</label>
+            <input id="wfKey" type="text" required pattern="[a-zA-Z0-9_-]+" placeholder="e.g. homepage_enquiry" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Form Name *</label>
+            <input id="wfName" type="text" required placeholder="e.g. Homepage Enquiry Form" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Project Name</label>
+            <input id="wfProject" type="text" placeholder="e.g. Skyline Towers" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Campaign ID / SRD</label>
+            <input id="wfCampaign" type="text" placeholder="e.g. web_summer_2026" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-medium text-slate-700 mb-1">Thank You Message</label>
+            <input id="wfThankYou" type="text" value="Thank you! Our team will contact you shortly." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white" />
+          </div>
+        </div>
+
+        <!-- Fields Builder -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-medium text-slate-700">Form Fields</span>
+            <button type="button" onclick="addFieldRow()" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium">
+              + Add Field
+            </button>
+          </div>
+          <div id="fieldsContainer" class="space-y-2"></div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700">
+            <input id="wfReEngage" type="checkbox" checked class="rounded border-slate-300" />
+            Allow Re-engage (update existing lead if same phone/email submits again)
+          </label>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 text-xs font-medium">
+            Create &amp; Generate Snippet
+          </button>
+        </div>
+      </form>
+
+      <!-- Configured Forms Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500">
+              <th class="py-2.5 pr-4 font-medium">Form Name / Key</th>
+              <th class="py-2.5 pr-4 font-medium">Project / Campaign</th>
+              <th class="py-2.5 pr-4 font-medium">Embed Snippet</th>
+              <th class="py-2.5 pr-4 font-medium">Status</th>
+              <th class="py-2.5 font-medium text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="webformsBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const origin = window.location.origin;
+    document.getElementById('globalScriptCode').textContent = `<script src="${origin}/sdk/sell-dwell.js" async><\/script>`;
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-xs font-medium ${
+        isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'
+      }`;
+      setTimeout(() => { el.classList.add('hidden'); }, 3000);
+    }
+
+    async function copyText(text, successMsg) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg);
+      } catch {
+        showToast('Could not copy to clipboard', true);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    const INITIAL_FIELDS = [
+      { name: 'name', label: 'Full Name', type: 'text', required: true },
+      { name: 'phone', label: 'Phone Number', type: 'tel', required: true },
+      { name: 'email', label: 'Email Address', type: 'email', required: false },
+    ];
+
+    function addFieldRow(field = { name: '', label: '', type: 'text', required: false }) {
+      const container = document.getElementById('fieldsContainer');
+      const row = document.createElement('div');
+      row.className = 'grid grid-cols-12 gap-2 items-center field-row';
+      row.innerHTML = `
+        <input type="text" placeholder="field key (e.g. name)" value="${escapeHtml(field.name)}" class="col-span-3 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white f-name" required />
+        <input type="text" placeholder="Label (e.g. Full Name)" value="${escapeHtml(field.label)}" class="col-span-4 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white f-label" required />
+        <select class="col-span-2 px-2 py-1.5 text-xs rounded-lg border border-slate-300 bg-white f-type">
+          <option value="text" ${field.type === 'text' ? 'selected' : ''}>text</option>
+          <option value="tel" ${field.type === 'tel' ? 'selected' : ''}>tel</option>
+          <option value="email" ${field.type === 'email' ? 'selected' : ''}>email</option>
+          <option value="textarea" ${field.type === 'textarea' ? 'selected' : ''}>textarea</option>
+        </select>
+        <label class="col-span-2 inline-flex items-center gap-1.5 text-xs text-slate-700">
+          <input type="checkbox" ${field.required ? 'checked' : ''} class="rounded border-slate-300 f-req" /> Required
+        </label>
+        <button type="button" onclick="this.parentElement.remove()" class="col-span-1 text-rose-600 hover:text-rose-800 text-xs font-medium">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function resetFieldBuilder() {
+      document.getElementById('fieldsContainer').innerHTML = '';
+      INITIAL_FIELDS.forEach(addFieldRow);
+    }
+
+    document.getElementById('createWebForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fields = Array.from(document.querySelectorAll('#fieldsContainer .field-row')).map((row) => ({
+        name: row.querySelector('.f-name').value.trim(),
+        label: row.querySelector('.f-label').value.trim(),
+        type: row.querySelector('.f-type').value,
+        required: row.querySelector('.f-req').checked,
+      }));
+
+      const payload = {
+        form_key: document.getElementById('wfKey').value.trim(),
+        name: document.getElementById('wfName').value.trim(),
+        project_name: document.getElementById('wfProject').value.trim() || null,
+        campaign_id: document.getElementById('wfCampaign').value.trim() || null,
+        thank_you_message: document.getElementById('wfThankYou').value.trim(),
+        allow_re_engage: document.getElementById('wfReEngage').checked,
+        fields,
+      };
+
+      const res = await fetch('/api/v1/sdk/admin/forms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.detail || 'Failed to create form', true);
+        return;
+      }
+      showToast(`Form "${data.form_key}" created!`);
+      e.target.reset();
+      resetFieldBuilder();
+      await loadForms();
+    });
+
+    async function loadForms() {
+      const res = await fetch('/api/v1/sdk/admin/forms');
+      const forms = await res.json();
+      const tbody = document.getElementById('webformsBody');
+      if (!forms.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-center text-slate-400">No forms configured yet. Create one above!</td></tr>';
+        return;
+      }
+      tbody.innerHTML = forms.map((f) => {
+        const divSnippet = `<div data-form-id="${escapeHtml(f.form_key)}"></div>`;
+        return `
+          <tr>
+            <td class="py-3 pr-4">
+              <div class="font-medium text-slate-900">${escapeHtml(f.name)}</div>
+              <div class="text-slate-500 font-mono">${escapeHtml(f.form_key)}</div>
+            </td>
+            <td class="py-3 pr-4 text-slate-600">
+              <div>${escapeHtml(f.project_name || '—')}</div>
+              <div class="text-slate-400">${escapeHtml(f.campaign_id || f.srd || '')}</div>
+            </td>
+            <td class="py-3 pr-4">
+              <code class="bg-slate-100 px-2 py-1 rounded text-[11px]">${escapeHtml(divSnippet)}</code>
+            </td>
+            <td class="py-3 pr-4">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${f.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+                ${f.is_active ? 'Active' : 'Paused'}
+              </span>
+            </td>
+            <td class="py-3 text-right space-x-2 whitespace-nowrap">
+              <button onclick="copyText('${escapeHtml(divSnippet)}', 'Form snippet copied!')" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100">Copy Div</button>
+              <button onclick="toggleForm('${f.id}', ${!f.is_active})" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100">${f.is_active ? 'Pause' : 'Activate'}</button>
+              <button onclick="deleteForm('${f.id}')" class="px-2.5 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function toggleForm(id, isActive) {
+      await fetch(`/api/v1/sdk/admin/forms/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: isActive }),
+      });
+      await loadForms();
+    }
+
+    async function deleteForm(id) {
+      await fetch(`/api/v1/sdk/admin/forms/${id}`, { method: 'DELETE' });
+      showToast('Form deleted');
+      await loadForms();
+    }
+
+    resetFieldBuilder();
+    loadForms();
+  </script>
+</body>
+</html>

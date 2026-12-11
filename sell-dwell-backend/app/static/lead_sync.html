@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sell.dwell Lead Capture — Meta / Facebook Lead Ads Sync</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- Top Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a href="/dashboard" class="text-xs font-medium text-slate-500 hover:text-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">
+          ← Dashboard
+        </a>
+        <div>
+          <div class="text-[11px] text-slate-400">Sell.dwell / Lead Capture / Meta Lead Ads</div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-semibold text-slate-900">Sell.dwell Lead Capture — Lead Sources</h1>
+            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-medium">Beta</span>
+          </div>
+          <p class="text-xs text-slate-500">Add, edit, and manage Meta / Facebook Lead Ads syncing &amp; verify incoming Meta leads.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <span id="metaStatusPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+          Checking Meta status...
+        </span>
+        <button onclick="refreshPageData()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium text-xs">
+          Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-xs font-medium"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Connected Facebook Account Banner -->
+    <section id="fbConnectionBanner" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+      <div id="fbDisconnectedView" class="w-full flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Connect Your Facebook Account</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Sign in with Facebook to automatically fetch your Pages, Lead Forms, and enable real-time lead webhooks — no developer account or manual tokens needed.</p>
+        </div>
+        <button type="button" onclick="startFacebookOAuth()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold shadow-sm transition-colors">
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987H7.898V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z"/></svg>
+          Continue with Facebook
+        </button>
+      </div>
+      <div id="fbConnectedView" class="hidden w-full flex flex-wrap items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Connected as <span id="fbConnectedName">Facebook User</span>
+            </span>
+            <span id="fbTokenExpiry" class="text-xs text-slate-500"></span>
+          </div>
+          <p class="text-xs text-slate-500">Pages and Lead Forms are synced automatically. Use <strong>Enable Lead Sync</strong> below to start capturing leads.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="refreshFacebookConnection()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium">
+            Refresh Pages &amp; Forms
+          </button>
+          <button type="button" onclick="startFacebookOAuth()" class="px-3 py-1.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-medium">
+            Reconnect
+          </button>
+          <button type="button" onclick="disconnectFacebookConnection()" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium">
+            Disconnect
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Integration Health Summary Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Connected Pages / Forms</div>
+        <div id="statPagesForms" class="text-2xl font-bold mt-1">0 / 0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Enabled Sync Sources</div>
+        <div id="statEnabledSources" class="text-2xl font-bold text-blue-600 mt-1">0 / 0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Meta Leads Captured</div>
+        <div id="statMetaLeads" class="text-2xl font-bold text-emerald-600 mt-1">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Sync Failures / Duplicates</div>
+        <div id="statFailures" class="text-2xl font-bold text-rose-600 mt-1">0</div>
+      </div>
+    </section>
+
+    <!-- Connected Pages & Lead Forms Explorer -->
+    <section id="pagesExplorerSection" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Connected Pages &amp; Lead Forms</h2>
+          <p class="text-xs text-slate-500">Browse synced Facebook Pages and their Lead Ads forms, or enable 1-click lead syncing.</p>
+        </div>
+      </div>
+      <div id="pagesExplorerEmpty" class="p-8 text-center text-xs text-slate-500">
+        No Facebook Pages synced yet. Click <strong>Continue with Facebook</strong> above to load your Pages and Lead Forms.
+      </div>
+      <div id="pagesExplorerList" class="hidden divide-y divide-slate-200"></div>
+    </section>
+
+    <!-- STEP 1: Source List View (mirrors LeadSyncSources.vue) -->
+    <section id="viewSourceList" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Configured Lead Sync Sources</h2>
+          <p class="text-xs text-slate-500">Click any source to configure Page, Lead Form, Question Mapping, Sync Now, or Failure Logs.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="openNewSourceForm()" class="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium">
+            + New
+          </button>
+        </div>
+      </div>
+
+      <div id="sourcesEmpty" class="hidden p-10 text-center">
+        <div class="text-sm font-medium text-slate-700">No Lead Sources Yet</div>
+        <p class="text-xs text-slate-500 mt-1">Click <strong>+ New</strong> to connect a Meta access token, fetch your Facebook Pages &amp; Lead Forms, and start syncing.</p>
+      </div>
+
+      <div id="sourcesTableWrap" class="hidden overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+            <tr>
+              <th class="px-5 py-3">Name</th>
+              <th class="px-5 py-3">Source</th>
+              <th class="px-5 py-3">Frequency</th>
+              <th class="px-5 py-3">Last Synced</th>
+              <th class="px-5 py-3">Enabled</th>
+              <th class="px-5 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="sourcesBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- STEP 2: Create / Edit Source View (mirrors LeadSyncSourceForm.vue + FailureLogs.vue) -->
+    <section id="viewSourceForm" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <!-- Form Header -->
+      <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button onclick="backToSourceList()" class="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 text-slate-700 text-sm font-semibold">
+            ← <span id="formHeaderTitle">New Lead Sync Source</span>
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+            <input id="srcEnabled" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-slate-900" />
+            Enabled
+          </label>
+          <button id="btnSyncNow" onclick="syncCurrentSource()" class="hidden px-3.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-medium">
+            Sync Now
+          </button>
+          <button id="btnSaveSource" onclick="saveSource()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium">
+            Create
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabs: Details | Failure Logs -->
+      <div class="px-5 pt-3 border-b border-slate-200 flex gap-6 text-xs font-medium">
+        <button id="tabBtnDetails" onclick="switchTab('details')" class="pb-2.5 border-b-2 border-slate-900 text-slate-900">
+          Details
+        </button>
+        <button id="tabBtnFailures" onclick="switchTab('failures')" class="hidden pb-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          Failure Logs <span id="tabFailuresCount" class="ml-1 px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700">0</span>
+        </button>
+      </div>
+
+      <!-- Tab: Details -->
+      <div id="tabDetails" class="p-5 space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Source Type *</label>
+            <select id="srcType" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="Facebook">Facebook</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Source Name *</label>
+            <input id="srcName" type="text" placeholder="e.g. Skyline FB Campaign" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Background Sync Frequency *</label>
+            <select id="srcFrequency" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="Every 5 Minutes">Every 5 Minutes</option>
+              <option value="Every 10 Minutes">Every 10 Minutes</option>
+              <option value="Every 15 Minutes">Every 15 Minutes</option>
+              <option value="Hourly" selected>Hourly</option>
+              <option value="Daily">Daily</option>
+              <option value="Monthly">Monthly</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <details id="manualTokenDetails" class="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <summary class="cursor-pointer text-xs font-medium text-slate-700 select-none">
+                Advanced: Connect with Manual Access Token
+              </summary>
+              <div class="mt-3">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block text-xs font-medium text-slate-600">Access Token (optional when a connected Page is selected)</label>
+                  <a href="https://developers.facebook.com/docs/facebook-login/guides/access-tokens/" target="_blank" class="text-[11px] text-indigo-600 hover:underline">
+                    Meta Token Docs ↗
+                  </a>
+                </div>
+                <div class="flex gap-2">
+                  <input id="srcToken" type="password" placeholder="Enter Meta User / Page Access Token" class="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+                  <button type="button" onclick="fetchPagesWithToken()" class="px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium whitespace-nowrap">
+                    Fetch Pages
+                  </button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Facebook Page</label>
+            <select id="srcPage" onchange="onPageSelectChange()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="">— Select Facebook Page —</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Lead Form</label>
+            <select id="srcForm" onchange="onFormSelectChange()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="">— Select Lead Form —</option>
+            </select>
+          </div>
+          <div id="lastSyncedWrap" class="hidden sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Last Synced At</label>
+            <input id="srcLastSynced" type="text" disabled class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600" />
+          </div>
+        </div>
+
+        <!-- Question Mapping Grid -->
+        <div id="mappingSection" class="hidden border border-slate-200 rounded-xl overflow-hidden">
+          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-700">Facebook Lead Form Question Mapping</h3>
+              <p class="text-xs text-slate-500">Map Meta form question keys to Sell.dwell Lead fields (<code class="bg-slate-200/60 px-1 rounded">name</code>, <code class="bg-slate-200/60 px-1 rounded">phone</code>, <code class="bg-slate-200/60 px-1 rounded">email</code>, <code class="bg-slate-200/60 px-1 rounded">project_name</code>, <code class="bg-slate-200/60 px-1 rounded">campaign_id</code>).</p>
+            </div>
+            <button type="button" onclick="saveQuestionMappings()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium">
+              Save Mappings
+            </button>
+          </div>
+          <table class="w-full text-left text-xs">
+            <thead class="bg-white text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-2.5">Label</th>
+                <th class="px-4 py-2.5">Meta Key</th>
+                <th class="px-4 py-2.5">Type</th>
+                <th class="px-4 py-2.5">Mapped to Sell.dwell Field</th>
+              </tr>
+            </thead>
+            <tbody id="mappingBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <!-- Sync Result Output -->
+        <pre id="syncResultBox" class="hidden p-3 rounded-lg bg-slate-900 text-emerald-300 text-xs overflow-x-auto"></pre>
+      </div>
+
+      <!-- Tab: Failure Logs (mirrors FailureLogs.vue) -->
+      <div id="tabFailures" class="hidden p-5">
+        <div id="failureListWrap">
+          <div id="failuresEmpty" class="hidden py-8 text-center text-xs text-slate-500">
+            No Failure Logs Found. Any failed or duplicate lead syncs will show up here.
+          </div>
+          <div id="failuresTableWrap" class="hidden overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-2.5">Log ID</th>
+                  <th class="px-4 py-2.5">Type</th>
+                  <th class="px-4 py-2.5">Facebook Lead ID</th>
+                  <th class="px-4 py-2.5">Created</th>
+                </tr>
+              </thead>
+              <tbody id="failuresBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Single Failure Detail View -->
+        <div id="failureDetailWrap" class="hidden space-y-4">
+          <div class="flex items-center justify-between">
+            <button onclick="closeFailureDetail()" class="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 text-xs font-medium text-slate-700">
+              ← Back to All Logs
+            </button>
+            <button id="btnRetrySync" onclick="retrySelectedFailure()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium">
+              Retry Sync
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Log ID</label>
+              <input id="failLogId" type="text" disabled class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Reason / Type</label>
+              <input id="failLogType" type="text" disabled class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Lead Data (JSON)</label>
+            <textarea id="failLogData" rows="8" disabled class="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-mono"></textarea>
+          </div>
+          <div id="failTracebackWrap" class="hidden">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Traceback</label>
+            <textarea id="failLogTraceback" rows="8" disabled class="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-mono text-rose-700"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Incoming Meta Leads Monitor -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Incoming Meta / Facebook Leads</h2>
+          <p class="text-xs text-slate-500">Live view of leads in Sell.dwell with <code class="bg-slate-100 px-1 rounded">source_type = facebook</code></p>
+        </div>
+        <button onclick="loadMetaLeads()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium">
+          Refresh Leads
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+            <tr>
+              <th class="px-5 py-3">Lead</th>
+              <th class="px-5 py-3">Phone (E.164)</th>
+              <th class="px-5 py-3">Facebook Lead / Form ID</th>
+              <th class="px-5 py-3">Status</th>
+              <th class="px-5 py-3">Captured At</th>
+            </tr>
+          </thead>
+          <tbody id="metaLeadsBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let allConnections = [];
+    let allSources = [];
+    let allPages = [];
+    let currentSource = null; // null => creating new
+    let currentFailures = [];
+    let selectedFailure = null;
+    let oauthPopup = null;
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg, ok = true) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-xs font-medium ${
+        ok ? 'bg-emerald-700 text-white' : 'bg-rose-700 text-white'
+      }`;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, options);
+      let data = null;
+      if (res.status !== 204) {
+        data = await res.json().catch(() => ({}));
+      }
+      if (!res.ok) {
+        const msg = data?.detail || `HTTP ${res.status}`;
+        throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      }
+      return data;
+    }
+
+    async function refreshPageData() {
+      await Promise.all([loadConnections(), loadPages(), loadSources(), loadMetaLeads(), loadGlobalFailures()]);
+      updateIntegrationStatus();
+    }
+
+    async function loadConnections() {
+      allConnections = await apiFetch('/api/v1/lead-sync/facebook/connections');
+      renderConnectionBanner();
+    }
+
+    function renderConnectionBanner() {
+      const disconnected = document.getElementById('fbDisconnectedView');
+      const connected = document.getElementById('fbConnectedView');
+      if (!allConnections.length) {
+        disconnected.classList.remove('hidden');
+        connected.classList.add('hidden');
+        return;
+      }
+      const primary = allConnections[0];
+      disconnected.classList.add('hidden');
+      connected.classList.remove('hidden');
+      document.getElementById('fbConnectedName').textContent = primary.fb_user_name || primary.fb_user_id;
+      const expiryEl = document.getElementById('fbTokenExpiry');
+      expiryEl.textContent = primary.token_expires_at
+        ? `Token expires ${new Date(primary.token_expires_at).toLocaleDateString()}`
+        : 'Long-lived token active';
+    }
+
+    function startFacebookOAuth() {
+      const width = 600;
+      const height = 700;
+      const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+      const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+      oauthPopup = window.open(
+        '/api/v1/lead-sync/facebook/oauth/start',
+        'fb_oauth_popup',
+        `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+      );
+      if (!oauthPopup) {
+        showToast('Popup blocked. Please allow popups for this site and try again.', false);
+      }
+    }
+
+    window.addEventListener('message', async (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (!data || data.type !== 'fb_oauth_complete') return;
+      if (data.success) {
+        showToast(`Connected as ${data.account_name || 'Facebook User'} (${data.pages_count || 0} page(s) synced)`);
+        await refreshPageData();
+      } else {
+        showToast(data.error || 'Facebook login failed', false);
+      }
+    });
+
+    async function refreshFacebookConnection() {
+      if (!allConnections.length) return;
+      const primary = allConnections[0];
+      try {
+        const updated = await apiFetch(`/api/v1/lead-sync/facebook/connections/${primary.id}/refresh`, {
+          method: 'POST',
+        });
+        showToast(`Refreshed ${updated.pages_count} Facebook Page(s) and Lead Forms`);
+        await refreshPageData();
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    async function disconnectFacebookConnection() {
+      if (!allConnections.length) return;
+      const primary = allConnections[0];
+      if (!confirm(`Disconnect Facebook account "${primary.fb_user_name}"?`)) return;
+      try {
+        await apiFetch(`/api/v1/lead-sync/facebook/connections/${primary.id}`, {
+          method: 'DELETE',
+        });
+        showToast('Facebook account disconnected');
+        await refreshPageData();
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    function updateIntegrationStatus() {
+      const formCount = allPages.reduce((acc, p) => acc + (p.forms?.length || 0), 0);
+      const enabledCount = allSources.filter(s => s.enabled).length;
+      document.getElementById('statPagesForms').textContent = `${allPages.length} / ${formCount}`;
+      document.getElementById('statEnabledSources').textContent = `${enabledCount} / ${allSources.length}`;
+
+      const pill = document.getElementById('metaStatusPill');
+      if (enabledCount > 0) {
+        pill.textContent = `Meta Connected (${enabledCount} active source${enabledCount > 1 ? 's' : ''})`;
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium';
+      } else if (allPages.length > 0 || allSources.length > 0) {
+        pill.textContent = 'Meta Configured (No enabled source)';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-medium';
+      } else {
+        pill.textContent = 'Meta Not Configured';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium';
+      }
+    }
+
+    async function loadPages() {
+      allPages = await apiFetch('/api/v1/lead-sync/facebook/pages');
+      populatePageDropdown();
+      renderPagesExplorer();
+    }
+
+    function renderPagesExplorer() {
+      const emptyEl = document.getElementById('pagesExplorerEmpty');
+      const listEl = document.getElementById('pagesExplorerList');
+      if (!allPages.length) {
+        emptyEl.classList.remove('hidden');
+        listEl.classList.add('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+
+      listEl.innerHTML = allPages.map(page => {
+        const forms = page.forms || [];
+        const webhookBadge = page.webhook_subscribed
+          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium">Webhook Subscribed</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">Manual / Polling</span>';
+        const formsHtml = forms.length
+          ? forms.map(form => {
+              const qCount = form.questions?.length || 0;
+              return `
+                <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                  <div>
+                    <div class="text-xs font-medium text-slate-900">${esc(form.form_name)}</div>
+                    <div class="text-[11px] text-slate-500">Form ID: <span class="font-mono">${esc(form.id)}</span> · ${qCount} question${qCount === 1 ? '' : 's'}</div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="openPrefilledSourceForm('${esc(page.id)}', '${esc(form.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium">
+                      Enable Lead Sync
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : '<div class="text-xs text-slate-400 italic">No lead forms found on this Page yet.</div>';
+
+        return `
+          <div class="p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-sm font-semibold text-slate-900">${esc(page.page_name)}</h3>
+                <span class="text-xs text-slate-400 font-mono">${esc(page.id)}</span>
+                ${page.category ? `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-medium">${esc(page.category)}</span>` : ''}
+              </div>
+              ${webhookBadge}
+            </div>
+            <div class="space-y-2">${formsHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openPrefilledSourceForm(pageId, formId) {
+      openNewSourceForm();
+      const page = allPages.find(p => p.id === pageId);
+      const form = page?.forms?.find(f => f.id === formId);
+      if (page && form) {
+        document.getElementById('srcName').value = `${page.page_name} - ${form.form_name}`;
+      }
+      document.getElementById('srcPage').value = pageId;
+      onPageSelectChange(formId);
+      document.getElementById('viewSourceForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function loadSources() {
+      allSources = await apiFetch('/api/v1/lead-sync/sources');
+      renderSourcesList();
+    }
+
+    async function loadGlobalFailures() {
+      const logs = await apiFetch('/api/v1/lead-sync/failures?limit=200');
+      const unresolved = logs.filter(l => l.type !== 'Synced').length;
+      document.getElementById('statFailures').textContent = unresolved;
+    }
+
+    async function loadMetaLeads() {
+      const data = await apiFetch('/api/v1/leads?source_type=facebook&limit=50');
+      document.getElementById('statMetaLeads').textContent = data.items.length;
+      const tbody = document.getElementById('metaLeadsBody');
+      if (!data.items.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="px-5 py-8 text-center text-xs text-slate-400">No Meta / Facebook leads captured yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.items.map(lead => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3">
+            <div class="font-medium text-slate-900">${esc(lead.name)}</div>
+            <div class="text-xs text-slate-500">${esc(lead.email || '—')}</div>
+          </td>
+          <td class="px-5 py-3 font-mono text-xs">${esc(lead.phone || '—')}</td>
+          <td class="px-5 py-3 text-xs text-slate-600">
+            <div>Lead: <span class="font-mono">${esc(lead.facebook_lead_id || '—')}</span></div>
+            <div class="text-slate-400">Form: <span class="font-mono">${esc(lead.facebook_form_id || lead.campaign_id || '—')}</span></div>
+          </td>
+          <td class="px-5 py-3">
+            <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">${esc(lead.status)}</span>
+          </td>
+          <td class="px-5 py-3 text-xs text-slate-500">${new Date(lead.created_at).toLocaleString()}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderSourcesList() {
+      const empty = document.getElementById('sourcesEmpty');
+      const wrap = document.getElementById('sourcesTableWrap');
+      const tbody = document.getElementById('sourcesBody');
+
+      if (!allSources.length) {
+        empty.classList.remove('hidden');
+        wrap.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      wrap.classList.remove('hidden');
+
+      tbody.innerHTML = allSources.map(src => `
+        <tr class="hover:bg-slate-50 cursor-pointer" onclick="openEditSource('${src.id}')">
+          <td class="px-5 py-3 font-medium text-slate-900">${esc(src.name)}</td>
+          <td class="px-5 py-3 text-xs text-slate-600">${esc(src.type)}</td>
+          <td class="px-5 py-3 text-xs text-slate-600">${esc(src.background_sync_frequency)}</td>
+          <td class="px-5 py-3 text-xs text-slate-500">${src.last_synced_at ? new Date(src.last_synced_at).toLocaleString() : 'Never'}</td>
+          <td class="px-5 py-3" onclick="event.stopPropagation()">
+            <input type="checkbox" ${src.enabled ? 'checked' : ''} onchange="toggleSourceEnabled('${src.id}', this.checked)" class="w-4 h-4 rounded border-slate-300 cursor-pointer" />
+          </td>
+          <td class="px-5 py-3 text-right space-x-2" onclick="event.stopPropagation()">
+            <button onclick="quickSyncSource('${src.id}')" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-xs font-medium">Sync Now</button>
+            <button onclick="deleteSource('${src.id}')" class="px-2.5 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function toggleSourceEnabled(sourceId, enabled) {
+      try {
+        await apiFetch(`/api/v1/lead-sync/sources/${sourceId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled }),
+        });
+        showToast(enabled ? 'Source enabled' : 'Source disabled');
+        await refreshPageData();
+      } catch (err) {
+        showToast(err.message, false);
+        await loadSources();
+      }
+    }
+
+    async function deleteSource(sourceId) {
+      if (!confirm('Delete this Lead Sync Source?')) return;
+      try {
+        await apiFetch(`/api/v1/lead-sync/sources/${sourceId}`, { method: 'DELETE' });
+        showToast('Lead sync source deleted');
+        await refreshPageData();
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    async function quickSyncSource(sourceId) {
+      try {
+        const res = await apiFetch(`/api/v1/lead-sync/sources/${sourceId}/sync`, { method: 'POST' });
+        showToast(`Synced: ${res.created} created, ${res.skipped} skipped, ${res.duplicates} dup, ${res.failed} failed`);
+        await refreshPageData();
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    function openNewSourceForm() {
+      currentSource = null;
+      document.getElementById('formHeaderTitle').textContent = 'New Lead Sync Source';
+      document.getElementById('btnSaveSource').textContent = 'Create';
+      document.getElementById('btnSyncNow').classList.add('hidden');
+      document.getElementById('tabBtnFailures').classList.add('hidden');
+      document.getElementById('lastSyncedWrap').classList.add('hidden');
+      document.getElementById('syncResultBox').classList.add('hidden');
+
+      document.getElementById('srcName').value = '';
+      document.getElementById('srcName').disabled = false;
+      document.getElementById('srcToken').value = '';
+      document.getElementById('srcEnabled').checked = true;
+      document.getElementById('srcFrequency').value = 'Hourly';
+      document.getElementById('srcPage').value = '';
+      document.getElementById('srcForm').innerHTML = '<option value="">— Select Lead Form —</option>';
+      document.getElementById('mappingSection').classList.add('hidden');
+
+      switchTab('details');
+      document.getElementById('viewSourceList').classList.add('hidden');
+      document.getElementById('viewSourceForm').classList.remove('hidden');
+    }
+
+    async function openEditSource(sourceId) {
+      const src = allSources.find(s => s.id === sourceId);
+      if (!src) return;
+      currentSource = src;
+
+      document.getElementById('formHeaderTitle').textContent = src.name;
+      document.getElementById('btnSaveSource').textContent = 'Update';
+      document.getElementById('btnSyncNow').classList.remove('hidden');
+      document.getElementById('tabBtnFailures').classList.remove('hidden');
+      document.getElementById('syncResultBox').classList.add('hidden');
+
+      document.getElementById('srcName').value = src.name;
+      document.getElementById('srcToken').value = '';
+      document.getElementById('srcToken').placeholder = 'Leave blank to keep existing token';
+      document.getElementById('srcEnabled').checked = src.enabled;
+      document.getElementById('srcFrequency').value = src.background_sync_frequency;
+      document.getElementById('srcPage').value = src.facebook_page_id || '';
+      onPageSelectChange(src.facebook_lead_form_id || '');
+
+      if (src.last_synced_at) {
+        document.getElementById('lastSyncedWrap').classList.remove('hidden');
+        document.getElementById('srcLastSynced').value = new Date(src.last_synced_at).toLocaleString();
+      } else {
+        document.getElementById('lastSyncedWrap').classList.add('hidden');
+      }
+
+      switchTab('details');
+      document.getElementById('viewSourceList').classList.add('hidden');
+      document.getElementById('viewSourceForm').classList.remove('hidden');
+      await loadSourceFailures(src.id);
+    }
+
+    function backToSourceList() {
+      document.getElementById('viewSourceForm').classList.add('hidden');
+      document.getElementById('viewSourceList').classList.remove('hidden');
+      closeFailureDetail();
+    }
+
+    function switchTab(tab) {
+      const isDetails = tab === 'details';
+      document.getElementById('tabDetails').classList.toggle('hidden', !isDetails);
+      document.getElementById('tabFailures').classList.toggle('hidden', isDetails);
+      document.getElementById('tabBtnDetails').className = `pb-2.5 border-b-2 ${isDetails ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`;
+      document.getElementById('tabBtnFailures').className = `${currentSource ? '' : 'hidden '}pb-2.5 border-b-2 ${!isDetails ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`;
+    }
+
+    function populatePageDropdown() {
+      const select = document.getElementById('srcPage');
+      const prev = select.value;
+      select.innerHTML = '<option value="">— Select Facebook Page —</option>' +
+        allPages.map(p => `<option value="${esc(p.id)}">${esc(p.page_name)} (${esc(p.id)})</option>`).join('');
+      if (prev) select.value = prev;
+    }
+
+    function onPageSelectChange(preselectFormId = '') {
+      const pageId = document.getElementById('srcPage').value;
+      const formSelect = document.getElementById('srcForm');
+      const page = allPages.find(p => p.id === pageId);
+      const forms = page?.forms || [];
+      formSelect.innerHTML = '<option value="">— Select Lead Form —</option>' +
+        forms.map(f => `<option value="${esc(f.id)}">${esc(f.form_name)} (${esc(f.id)})</option>`).join('');
+      if (preselectFormId) formSelect.value = preselectFormId;
+      onFormSelectChange();
+    }
+
+    function onFormSelectChange() {
+      const pageId = document.getElementById('srcPage').value;
+      const formId = document.getElementById('srcForm').value;
+      const mappingSection = document.getElementById('mappingSection');
+      const tbody = document.getElementById('mappingBody');
+
+      const page = allPages.find(p => p.id === pageId);
+      const form = page?.forms?.find(f => f.id === formId);
+      if (!form || !form.questions?.length) {
+        mappingSection.classList.add('hidden');
+        return;
+      }
+
+      mappingSection.classList.remove('hidden');
+      const sellDwellFields = ['', 'name', 'phone', 'email', 'project_name', 'campaign_id'];
+      tbody.innerHTML = form.questions.map(q => `
+        <tr>
+          <td class="px-4 py-2 text-slate-800">${esc(q.label || q.key)}</td>
+          <td class="px-4 py-2 font-mono text-slate-600">${esc(q.key)}</td>
+          <td class="px-4 py-2 text-slate-500">${esc(q.type || '—')}</td>
+          <td class="px-4 py-2">
+            <select data-question-key="${esc(q.key)}" class="mapping-select rounded border border-slate-300 px-2 py-1 text-xs bg-white">
+              ${sellDwellFields.map(f => `<option value="${f}" ${q.mapped_to_sell_dwell_field === f ? 'selected' : ''}>${f || 'Not Synced'}</option>`).join('')}
+            </select>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function fetchPagesWithToken() {
+      const token = document.getElementById('srcToken').value.trim();
+      if (!token) {
+        showToast('Enter a Meta access token first', false);
+        return;
+      }
+      try {
+        const pages = await apiFetch('/api/v1/lead-sync/facebook/pages/fetch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ access_token: token }),
+        });
+        await loadPages();
+        updateIntegrationStatus();
+        showToast(`Fetched ${pages.length} Facebook Page(s)`);
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    async function saveQuestionMappings() {
+      const formId = document.getElementById('srcForm').value;
+      if (!formId) return;
+      const mappings = Array.from(document.querySelectorAll('.mapping-select')).map(sel => ({
+        key: sel.getAttribute('data-question-key'),
+        mapped_to_sell_dwell_field: sel.value || null,
+      }));
+      try {
+        await apiFetch(`/api/v1/lead-sync/facebook/forms/${formId}/questions`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mappings }),
+        });
+        await loadPages();
+        showToast('Question mappings saved');
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    async function saveSource() {
+      const name = document.getElementById('srcName').value.trim();
+      const token = document.getElementById('srcToken').value.trim();
+      const enabled = document.getElementById('srcEnabled').checked;
+      const frequency = document.getElementById('srcFrequency').value;
+      const pageId = document.getElementById('srcPage').value || null;
+      const formId = document.getElementById('srcForm').value || null;
+
+      if (!name) {
+        showToast('Source Name is required', false);
+        return;
+      }
+
+      try {
+        if (!currentSource) {
+          if (!token && !pageId) {
+            showToast('Select a connected Facebook Page or enter an Access Token', false);
+            return;
+          }
+          const createPayload = {
+            name,
+            type: 'Facebook',
+            enabled,
+            background_sync_frequency: frequency,
+            facebook_page_id: pageId,
+            facebook_lead_form_id: formId,
+          };
+          if (token) createPayload.access_token = token;
+          const created = await apiFetch('/api/v1/lead-sync/sources', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(createPayload),
+          });
+          showToast('Lead sync source created');
+          await refreshPageData();
+          await openEditSource(created.id);
+        } else {
+          const payload = {
+            name,
+            enabled,
+            background_sync_frequency: frequency,
+            facebook_page_id: pageId,
+            facebook_lead_form_id: formId,
+          };
+          if (token) payload.access_token = token;
+          await apiFetch(`/api/v1/lead-sync/sources/${currentSource.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          showToast('Lead sync source updated');
+          await refreshPageData();
+          await openEditSource(currentSource.id);
+        }
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    async function syncCurrentSource() {
+      if (!currentSource) return;
+      const pre = document.getElementById('syncResultBox');
+      try {
+        const res = await apiFetch(`/api/v1/lead-sync/sources/${currentSource.id}/sync`, { method: 'POST' });
+        pre.textContent = JSON.stringify(res, null, 2);
+        pre.className = 'p-3 rounded-lg bg-slate-900 text-emerald-300 text-xs overflow-x-auto';
+        pre.classList.remove('hidden');
+        showToast(`Sync complete: ${res.created} created, ${res.duplicates} dup, ${res.failed} failed`);
+        await refreshPageData();
+        await loadSourceFailures(currentSource.id);
+      } catch (err) {
+        pre.textContent = err.message;
+        pre.className = 'p-3 rounded-lg bg-rose-950 text-rose-200 text-xs overflow-x-auto';
+        pre.classList.remove('hidden');
+        showToast(err.message, false);
+      }
+    }
+
+    async function loadSourceFailures(sourceId) {
+      currentFailures = await apiFetch(`/api/v1/lead-sync/failures?source_id=${sourceId}`);
+      document.getElementById('tabFailuresCount').textContent = currentFailures.length;
+      const empty = document.getElementById('failuresEmpty');
+      const wrap = document.getElementById('failuresTableWrap');
+      const tbody = document.getElementById('failuresBody');
+
+      if (!currentFailures.length) {
+        empty.classList.remove('hidden');
+        wrap.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      wrap.classList.remove('hidden');
+
+      tbody.innerHTML = currentFailures.map(log => {
+        const badge = log.type === 'Synced'
+          ? 'bg-emerald-50 text-emerald-700'
+          : log.type === 'Duplicate'
+            ? 'bg-amber-50 text-amber-700'
+            : 'bg-rose-50 text-rose-700';
+        return `
+          <tr class="hover:bg-slate-50 cursor-pointer" onclick="openFailureDetail('${log.id}')">
+            <td class="px-4 py-2.5 font-mono text-slate-700">${esc(log.id)}</td>
+            <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full font-medium ${badge}">${esc(log.type)}</span></td>
+            <td class="px-4 py-2.5 font-mono text-slate-600">${esc(log.facebook_lead_id || '—')}</td>
+            <td class="px-4 py-2.5 text-slate-500">${new Date(log.created_at).toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openFailureDetail(logId) {
+      const log = currentFailures.find(l => l.id === logId);
+      if (!log) return;
+      selectedFailure = log;
+      document.getElementById('failureListWrap').classList.add('hidden');
+      document.getElementById('failureDetailWrap').classList.remove('hidden');
+      document.getElementById('failLogId').value = log.id;
+      document.getElementById('failLogType').value = log.type;
+      document.getElementById('failLogData').value = JSON.stringify(log.lead_data, null, 2);
+      document.getElementById('btnRetrySync').classList.toggle('hidden', log.type === 'Synced');
+      if (log.traceback) {
+        document.getElementById('failTracebackWrap').classList.remove('hidden');
+        document.getElementById('failLogTraceback').value = log.traceback;
+      } else {
+        document.getElementById('failTracebackWrap').classList.add('hidden');
+      }
+    }
+
+    function closeFailureDetail() {
+      selectedFailure = null;
+      document.getElementById('failureDetailWrap').classList.add('hidden');
+      document.getElementById('failureListWrap').classList.remove('hidden');
+    }
+
+    async function retrySelectedFailure() {
+      if (!selectedFailure) return;
+      try {
+        await apiFetch(`/api/v1/lead-sync/failures/${selectedFailure.id}/retry`, { method: 'POST' });
+        showToast('Retry sync succeeded!');
+        closeFailureDetail();
+        await refreshPageData();
+        if (currentSource) await loadSourceFailures(currentSource.id);
+      } catch (err) {
+        showToast(err.message, false);
+      }
+    }
+
+    refreshPageData();
+  </script>
+</body>
+</html>

@@ -1,6 +1,6 @@
-# Sell-Dwell LMS
+# Sell.dwell
 
-FastAPI-based Lead Management System (LMS) for omnichannel lead ingestion, Meta / Facebook Lead Ads OAuth & syncing, embeddable website SDK capture, property portal webhooks, and automated lead routing.
+FastAPI-based **Sell.dwell** platform for **Sell.dwell Lead Capture** (omnichannel webhooks, Meta / Facebook Lead Ads OAuth & syncing, embeddable Website SDK, property portals), **Sell.dwell Lead Management**, and **Sell.dwell Lead Routing**.
 
 ---
 
@@ -18,16 +18,16 @@ FastAPI-based Lead Management System (LMS) for omnichannel lead ingestion, Meta 
 
 ```text
 Sell-dwell/
-├── lms-backend/
+├── sell-dwell-backend/
 │   ├── alembic/                  # Database migrations
 │   ├── app/
-│   │   ├── api/v1/               # REST API routers (webhooks, dashboard, lead_sync, routing, sdk)
-│   │   ├── core/                 # Config, async DB engine, security, seed helpers
+│   │   ├── api/v1/               # REST API routers (Sell.dwell Lead Capture, Lead Management, Lead Routing)
+│   │   ├── core/                 # Sell.dwell Core (config, async DB engine, security, seed helpers)
 │   │   ├── models/               # SQLAlchemy ORM models
 │   │   ├── schemas/              # Pydantic request/response schemas
 │   │   ├── services/             # Business logic (Facebook OAuth/sync, routing, normalizer, lead upsert)
-│   │   ├── static/               # Dashboard & integration UIs + sell_dwell_sdk.js
-│   │   ├── workers/              # ARQ background worker tasks
+│   │   ├── static/               # Sell.dwell UIs + sell_dwell_sdk.js
+│   │   ├── workers/              # Sell.dwell Workers (ARQ background tasks)
 │   │   └── main.py               # FastAPI entrypoint
 │   ├── tests/                    # Pytest integration & unit tests
 │   ├── docker-compose.yml        # Local PostgreSQL (5434) & Redis (6380)
@@ -43,11 +43,11 @@ Sell-dwell/
 ### 1. Start PostgreSQL & Redis
 
 ```bash
-cd lms-backend
+cd sell-dwell-backend
 docker compose up -d
 ```
 
-- PostgreSQL runs on `localhost:5434` (`lms_user` / `lms_password` / `lms_db`)
+- PostgreSQL runs on `localhost:5434` (`sell_dwell_user` / `sell_dwell_password` / `sell_dwell_db`)
 - Redis runs on `localhost:6380`
 
 ### 2. Set Up Python Virtual Environment
@@ -55,7 +55,7 @@ docker compose up -d
 > **Note:** Use Python 3.12 (or a pinned interpreter) so system Python upgrades don't break `.venv` symlinks.
 
 ```bash
-cd lms-backend
+cd sell-dwell-backend
 uv venv --python 3.12 .venv
 source .venv/bin/activate
 uv pip install -r requirements.txt
@@ -67,11 +67,11 @@ uv pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `lms-backend/.env` with your values:
+Edit `sell-dwell-backend/.env` with your values:
 
 | Variable | Description | Default / Example |
 | --- | --- | --- |
-| `DATABASE_URL` | Async Postgres connection string | `postgresql+asyncpg://lms_user:lms_password@localhost:5434/lms_db` |
+| `DATABASE_URL` | Async Postgres connection string | `postgresql+asyncpg://sell_dwell_user:sell_dwell_password@localhost:5434/sell_dwell_db` |
 | `REDIS_URL` | Redis connection string | `redis://localhost:6380/0` |
 | `DEFAULT_PHONE_REGION` | Default region for E.164 phone normalization | `IN` |
 | `META_WEBHOOK_VERIFY_TOKEN` | Token used to verify Meta webhook subscription | `your_meta_webhook_verify_token` |
@@ -83,7 +83,7 @@ Edit `lms-backend/.env` with your values:
 ### 4. Run Database Migrations
 
 ```bash
-cd lms-backend
+cd sell-dwell-backend
 source .venv/bin/activate
 alembic upgrade head
 ```
@@ -91,7 +91,7 @@ alembic upgrade head
 ### 5. Run the API Server
 
 ```bash
-cd lms-backend
+cd sell-dwell-backend
 source .venv/bin/activate
 uvicorn app.main:app --reload --port 8000
 ```
@@ -99,7 +99,7 @@ uvicorn app.main:app --reload --port 8000
 *(Optional)* Start the ARQ background worker in a separate terminal:
 
 ```bash
-cd lms-backend
+cd sell-dwell-backend
 source .venv/bin/activate
 arq app.workers.lead_tasks.WorkerSettings
 ```
@@ -131,7 +131,7 @@ Once the server is running on `http://localhost:8000`:
 2. Under **Facebook Login → Settings → Valid OAuth Redirect URIs**, add:
    - `http://localhost:8000/api/v1/lead-sync/facebook/oauth/callback` (local dev)
    - `https://<your-domain>/api/v1/lead-sync/facebook/oauth/callback` (production)
-3. Set `META_APP_ID`, `META_APP_SECRET`, and `META_OAUTH_REDIRECT_URI` in `lms-backend/.env`.
+3. Set `META_APP_ID`, `META_APP_SECRET`, and `META_OAUTH_REDIRECT_URI` in `sell-dwell-backend/.env`.
 4. Open `http://localhost:8000/lead-sync` and click **Continue with Facebook** to authenticate, fetch Pages & Lead Forms, and auto-subscribe Pages to `leadgen` webhooks.
 5. For external clients in production, switch the Meta App to **Live Mode** after passing App Review for `pages_show_list`, `leads_retrieval`, `pages_read_engagement`, and `pages_manage_ads`.
 
@@ -142,7 +142,7 @@ Once the server is running on `http://localhost:8000`:
 Ensure PostgreSQL and Redis are running (`docker compose up -d`), then run:
 
 ```bash
-cd lms-backend
+cd sell-dwell-backend
 source .venv/bin/activate
 pytest -v
 ```
