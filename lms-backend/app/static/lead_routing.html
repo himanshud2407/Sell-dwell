@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LMS Lead Routing &amp; Auto-Assignment Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- Sticky Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a href="/dashboard" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium">
+          ← Dashboard
+        </a>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900">Lead Routing &amp; Auto-Assignment Console</h1>
+          <p class="text-xs text-slate-500">Telecallers, Sales Reps, Priority Rules, Live ARQ Simulation &amp; Audit Logs</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5 text-xs">
+        <span id="healthBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">
+          Checking health...
+        </span>
+        <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium">
+          Swagger /docs
+        </a>
+        <button id="refreshBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-medium">
+          Refresh All
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Toast / Status Banner -->
+    <div id="toastBanner" class="hidden rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between gap-3">
+      <span id="toastMessage"></span>
+      <button type="button" onclick="hideToast()" class="text-slate-500 hover:text-slate-800 font-bold">✕</button>
+    </div>
+
+    <!-- KPI Summary Row -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Telecallers (Available)</div>
+        <div id="kpiTelecallers" class="text-2xl font-bold text-indigo-600 mt-1 tabular-nums">0 / 0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Sales Reps (Available)</div>
+        <div id="kpiSalesReps" class="text-2xl font-bold text-emerald-600 mt-1 tabular-nums">0 / 0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Active Routing Rules</div>
+        <div id="kpiRules" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-medium text-slate-500">Assigned / Total Leads</div>
+        <div id="kpiAssigned" class="text-2xl font-bold text-amber-600 mt-1 tabular-nums">0 / 0</div>
+      </div>
+    </section>
+
+    <!-- Agents & Rules Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Panel 1: Sales Agents -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">1. Sales Agents &amp; Telecallers</h2>
+            <p class="text-xs text-slate-500">Create agents and toggle availability, active status, or daily caps.</p>
+          </div>
+          <span id="agentsCountBadge" class="text-xs font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded">0 agents</span>
+        </div>
+
+        <form id="agentForm" class="p-4 border-b border-slate-100 bg-slate-50/70 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+          <input name="name" required placeholder="Agent Name *" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+          <input name="email" type="email" placeholder="Email (optional)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+          <select name="agent_type" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
+            <option value="telecaller">telecaller (Presales)</option>
+            <option value="sales_rep">sales_rep (Closing)</option>
+          </select>
+          <input name="team" placeholder="Team (e.g. presales)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+          <input name="weight" type="number" min="1" max="100" value="1" placeholder="Weight" title="Weighted RR weight" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+          <input name="max_daily_leads" type="number" min="1" placeholder="Daily Cap (blank=∞)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+          <button type="submit" class="col-span-2 sm:col-span-3 px-3 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 font-medium">
+            + Add Agent
+          </button>
+        </form>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-2.5">Agent</th>
+                <th class="px-3 py-2.5">Type</th>
+                <th class="px-3 py-2.5">Today / Cap</th>
+                <th class="px-3 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody id="agentsTbody" class="divide-y divide-slate-100">
+              <tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">Loading agents...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panel 2: Routing Rules -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">2. Priority Routing Rules</h2>
+            <p class="text-xs text-slate-500">Evaluated by <code>priority ASC</code>. Leave target agents unchecked to use all of type.</p>
+          </div>
+          <span id="rulesCountBadge" class="text-xs font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded">0 rules</span>
+        </div>
+
+        <form id="ruleForm" class="p-4 border-b border-slate-100 bg-slate-50/70 space-y-2.5 text-xs">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <input name="name" required placeholder="Rule Name *" class="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+            <input name="priority" type="number" min="0" value="100" placeholder="Priority" title="Lower = higher priority" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+            <select name="strategy" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
+              <option value="round_robin">round_robin</option>
+              <option value="weighted">weighted</option>
+              <option value="least_loaded">least_loaded</option>
+              <option value="direct">direct</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <select name="target_agent_type" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
+              <option value="telecaller">telecaller</option>
+              <option value="sales_rep">sales_rep</option>
+            </select>
+            <input name="source_types" placeholder="Sources (comma, e.g. magicbricks)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+            <input name="project_ids" placeholder="Project IDs (comma)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+            <input name="budget_min" type="number" min="0" placeholder="Min Budget (e.g. 20000000)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-600 font-medium">Target Agents:</span>
+              <div id="ruleAgentCheckboxes" class="flex flex-wrap gap-2"></div>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+              <input name="is_fallback" type="checkbox" class="rounded border-slate-300" />
+              Fallback Rule
+            </label>
+          </div>
+
+          <button type="submit" class="w-full px-3 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-medium">
+            + Create Routing Rule
+          </button>
+        </form>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-2.5">Rule / Prio</th>
+                <th class="px-3 py-2.5">Strategy &amp; Type</th>
+                <th class="px-3 py-2.5">Conditions</th>
+                <th class="px-3 py-2.5">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rulesTbody" class="divide-y divide-slate-100">
+              <tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">Loading rules...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 3: Live Lead Simulator -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">3. Live Lead Simulator (ARQ Auto-Routing Test)</h2>
+          <p class="text-xs text-slate-500">Sends a real payload to <code>POST /api/v1/leads/create</code> and refreshes leads after ARQ processes the job.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" onclick="applyPreset('standard')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 font-medium">
+            Preset: Standard Lead
+          </button>
+          <button type="button" onclick="applyPreset('vip')" class="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-medium">
+            Preset: VIP (₹2.5 Cr)
+          </button>
+          <button type="button" id="generateKeyBtn" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-medium">
+            + Generate Test API Key
+          </button>
+        </div>
+      </div>
+
+      <form id="simForm" class="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
+        <input id="simApiKey" name="api_key" required placeholder="API Key (click Generate Test Key) *" class="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono bg-slate-50" />
+        <input id="simName" name="name" required value="Aarav Mehta" placeholder="Lead Name *" class="rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        <input id="simPhone" name="phone" required value="9876500101" placeholder="Phone *" class="rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        <input id="simProject" name="project_id" placeholder="Project ID (e.g. SKY-1)" class="rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        <input id="simBudget" name="max_budget" type="number" min="0" placeholder="Max Budget" class="rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        <input id="simBhk" name="bhk" placeholder="BHK (e.g. 3BHK)" class="rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        <input id="simNote" name="note" placeholder="Note (optional)" class="col-span-2 md:col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5" />
+        <button type="submit" class="col-span-2 px-4 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700 font-medium">
+          Send Lead &amp; Watch ARQ Route →
+        </button>
+      </form>
+      <div id="simResponseBox" class="hidden rounded-lg bg-slate-900 text-emerald-300 font-mono text-[11px] p-3 overflow-x-auto"></div>
+    </section>
+
+    <!-- Panel 4: Leads Inspector, Handoff, Reassign & Audit Logs -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">4. Leads Assignment Inspector</h2>
+          <p class="text-xs text-slate-500">Test Presales → Sales Rep Handoff, Manual Reassignment, and Assignment Audit Logs.</p>
+        </div>
+        <input id="leadSearchInput" type="text" placeholder="Filter leads by name or phone..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs w-60" />
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
+            <tr>
+              <th class="px-4 py-3">Lead</th>
+              <th class="px-4 py-3">Phone</th>
+              <th class="px-4 py-3">Source / Project</th>
+              <th class="px-4 py-3">Assigned Owner</th>
+              <th class="px-4 py-3">Re-engaged</th>
+              <th class="px-4 py-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="leadsTbody" class="divide-y divide-slate-100">
+            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Loading leads...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Action / Logs Modal -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 bg-slate-900/50 z-30 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xl max-w-xl w-full overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-sm font-semibold text-slate-900">Action</h3>
+        <button type="button" onclick="closeModal()" class="text-slate-500 hover:text-slate-800 text-sm font-bold">✕</button>
+      </div>
+      <div id="modalBody" class="p-5 text-xs space-y-3 max-h-[75vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      agents: [],
+      rules: [],
+      leads: [],
+    };
+
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return "";
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(message, type = "success") {
+      const banner = document.getElementById("toastBanner");
+      const msgEl = document.getElementById("toastMessage");
+      banner.className = "rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between gap-3";
+      if (type === "error") {
+        banner.classList.add("bg-rose-50", "border-rose-200", "text-rose-800");
+      } else {
+        banner.classList.add("bg-emerald-50", "border-emerald-200", "text-emerald-800");
+      }
+      msgEl.textContent = message;
+      banner.classList.remove("hidden");
+    }
+
+    function hideToast() {
+      document.getElementById("toastBanner").classList.add("hidden");
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options,
+      });
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data);
+        throw new Error(detail || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    async function loadHealth() {
+      const badge = document.getElementById("healthBadge");
+      try {
+        const data = await apiFetch("/health");
+        const ok = data.status === "ok" && data.redis === "connected";
+        badge.textContent = `DB: ${data.database} | Redis: ${data.redis}`;
+        badge.className = ok
+          ? "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium"
+          : "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-medium";
+      } catch {
+        badge.textContent = "Health check failed";
+        badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-medium";
+      }
+    }
+
+    async function loadAgents() {
+      state.agents = await apiFetch("/api/v1/routing/agents");
+      renderAgents();
+      renderRuleAgentCheckboxes();
+      updateKpis();
+    }
+
+    async function loadRules() {
+      state.rules = await apiFetch("/api/v1/routing/rules");
+      renderRules();
+      updateKpis();
+    }
+
+    async function loadLeads() {
+      const search = document.getElementById("leadSearchInput").value.trim();
+      const params = new URLSearchParams({ limit: "50" });
+      if (search) params.set("search", search);
+      const data = await apiFetch(`/api/v1/leads?${params.toString()}`);
+      state.leads = data.items || [];
+      renderLeads();
+      updateKpis();
+    }
+
+    function updateKpis() {
+      const tcs = state.agents.filter((a) => a.agent_type === "telecaller");
+      const tcsAvail = tcs.filter((a) => a.is_active && a.is_available).length;
+      const reps = state.agents.filter((a) => a.agent_type === "sales_rep");
+      const repsAvail = reps.filter((a) => a.is_active && a.is_available).length;
+      const activeRules = state.rules.filter((r) => r.is_active).length;
+      const assignedLeads = state.leads.filter((l) => Boolean(l.assigned_to)).length;
+
+      document.getElementById("kpiTelecallers").textContent = `${tcsAvail} / ${tcs.length}`;
+      document.getElementById("kpiSalesReps").textContent = `${repsAvail} / ${reps.length}`;
+      document.getElementById("kpiRules").textContent = String(activeRules);
+      document.getElementById("kpiAssigned").textContent = `${assignedLeads} / ${state.leads.length}`;
+    }
+
+    function renderAgents() {
+      const tbody = document.getElementById("agentsTbody");
+      document.getElementById("agentsCountBadge").textContent = `${state.agents.length} agents`;
+      if (!state.agents.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">No agents yet. Add a telecaller and a sales rep above.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.agents.map((a) => {
+        const typeBadge = a.agent_type === "sales_rep"
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">sales_rep</span>'
+          : '<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium">telecaller</span>';
+        const cap = a.max_daily_leads === null ? "∞" : a.max_daily_leads;
+        const availBtn = a.is_available
+          ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+          : "bg-slate-200 text-slate-600 hover:bg-slate-300";
+        const activeBtn = a.is_active
+          ? "bg-blue-100 text-blue-800 hover:bg-blue-200"
+          : "bg-rose-100 text-rose-700 hover:bg-rose-200";
+        return `
+          <tr>
+            <td class="px-3 py-2.5">
+              <div class="font-medium text-slate-900">${escapeHtml(a.name)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(a.email || a.team || "—")} · w=${a.weight}</div>
+            </td>
+            <td class="px-3 py-2.5">${typeBadge}</td>
+            <td class="px-3 py-2.5 font-mono tabular-nums">${a.assigned_today_count} / ${cap}</td>
+            <td class="px-3 py-2.5 space-x-1">
+              <button type="button" onclick="toggleAgent('${a.id}', 'is_available', ${!a.is_available})" class="px-2 py-0.5 rounded text-[11px] font-medium ${availBtn}">
+                ${a.is_available ? "Available" : "Offline"}
+              </button>
+              <button type="button" onclick="toggleAgent('${a.id}', 'is_active', ${!a.is_active})" class="px-2 py-0.5 rounded text-[11px] font-medium ${activeBtn}">
+                ${a.is_active ? "Active" : "Inactive"}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderRuleAgentCheckboxes() {
+      const container = document.getElementById("ruleAgentCheckboxes");
+      if (!state.agents.length) {
+        container.innerHTML = '<span class="text-slate-400">Create agents first</span>';
+        return;
+      }
+      container.innerHTML = state.agents.map((a) => `
+        <label class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 bg-white">
+          <input type="checkbox" name="target_agent_ids" value="${a.id}" class="rounded border-slate-300" />
+          <span>${escapeHtml(a.name)}</span>
+        </label>
+      `).join("");
+    }
+
+    function renderRules() {
+      const tbody = document.getElementById("rulesTbody");
+      document.getElementById("rulesCountBadge").textContent = `${state.rules.length} rules`;
+      if (!state.rules.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-6 text-center text-slate-400">No routing rules yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.rules.map((r) => {
+        const cond = r.conditions && Object.keys(r.conditions).length
+          ? escapeHtml(JSON.stringify(r.conditions))
+          : '<span class="text-slate-400">All leads</span>';
+        const fallbackTag = r.is_fallback
+          ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">FALLBACK</span>'
+          : "";
+        return `
+          <tr>
+            <td class="px-3 py-2.5">
+              <div class="font-medium text-slate-900">${escapeHtml(r.name)}${fallbackTag}</div>
+              <div class="text-[11px] text-slate-500">Priority: ${r.priority} · ${r.target_agent_ids.length || "All"} targets</div>
+            </td>
+            <td class="px-3 py-2.5">
+              <span class="font-mono text-slate-800">${escapeHtml(r.strategy)}</span>
+              <div class="text-[11px] text-slate-500">${escapeHtml(r.target_agent_type)}</div>
+            </td>
+            <td class="px-3 py-2.5 font-mono text-[11px] max-w-[180px] truncate" title="${escapeHtml(JSON.stringify(r.conditions || {}))}">${cond}</td>
+            <td class="px-3 py-2.5 space-x-1 whitespace-nowrap">
+              <button type="button" onclick="toggleRule('${r.id}', ${!r.is_active})" class="px-2 py-0.5 rounded text-[11px] font-medium ${r.is_active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">
+                ${r.is_active ? "On" : "Off"}
+              </button>
+              <button type="button" onclick="deleteRule('${r.id}')" class="px-2 py-0.5 rounded text-[11px] font-medium bg-rose-50 text-rose-700 hover:bg-rose-100">
+                Delete
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderLeads() {
+      const tbody = document.getElementById("leadsTbody");
+      if (!state.leads.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No leads found. Use the Live Lead Simulator above!</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.leads.map((lead) => {
+        const owner = lead.assigned_to
+          ? `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 font-medium">${escapeHtml(lead.assigned_to)}</span>`
+          : '<span class="text-slate-400">Unassigned</span>';
+        return `
+          <tr>
+            <td class="px-4 py-2.5">
+              <div class="font-medium text-slate-900">${escapeHtml(lead.name)}</div>
+              <div class="text-[11px] text-slate-400 font-mono">${escapeHtml(lead.id.slice(0, 8))}…</div>
+            </td>
+            <td class="px-4 py-2.5 font-mono">${escapeHtml(lead.phone || "—")}</td>
+            <td class="px-4 py-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(lead.source_type)}</span>
+              <span class="text-slate-500 ml-1">${escapeHtml(lead.project_id || lead.project_name || "")}</span>
+            </td>
+            <td class="px-4 py-2.5">${owner}</td>
+            <td class="px-4 py-2.5 font-mono tabular-nums">${lead.re_engaged_count}</td>
+            <td class="px-4 py-2.5 space-x-1.5 whitespace-nowrap">
+              <button type="button" onclick="openHandoffModal('${lead.id}', '${escapeHtml(lead.name)}')" class="px-2.5 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 text-[11px] font-medium">
+                Handoff
+              </button>
+              <button type="button" onclick="openReassignModal('${lead.id}', '${escapeHtml(lead.name)}')" class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100 text-[11px] font-medium">
+                Reassign
+              </button>
+              <button type="button" onclick="openLogsModal('${lead.id}', '${escapeHtml(lead.name)}')" class="px-2.5 py-1 rounded bg-slate-900 text-white hover:bg-slate-800 text-[11px] font-medium">
+                Logs
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function toggleAgent(id, field, value) {
+      try {
+        await apiFetch(`/api/v1/routing/agents/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ [field]: value }),
+        });
+        await loadAgents();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function toggleRule(id, isActive) {
+      try {
+        await apiFetch(`/api/v1/routing/rules/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_active: isActive }),
+        });
+        await loadRules();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    async function deleteRule(id) {
+      try {
+        await apiFetch(`/api/v1/routing/rules/${id}`, { method: "DELETE" });
+        showToast("Routing rule deleted");
+        await loadRules();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    }
+
+    function applyPreset(kind) {
+      const randSuffix = Math.floor(1000 + Math.random() * 9000);
+      if (kind === "vip") {
+        document.getElementById("simName").value = `VIP Buyer ${randSuffix}`;
+        document.getElementById("simPhone").value = `98765${randSuffix}`;
+        document.getElementById("simProject").value = "SKYLINE-VIP";
+        document.getElementById("simBudget").value = "25000000";
+        document.getElementById("simBhk").value = "4BHK";
+        document.getElementById("simNote").value = "Interested in penthouse tour";
+      } else {
+        document.getElementById("simName").value = `Standard Lead ${randSuffix}`;
+        document.getElementById("simPhone").value = `98764${randSuffix}`;
+        document.getElementById("simProject").value = "HORIZON";
+        document.getElementById("simBudget").value = "8500000";
+        document.getElementById("simBhk").value = "2BHK";
+        document.getElementById("simNote").value = "Requested brochure";
+      }
+    }
+
+    function openModal(title, html) {
+      document.getElementById("modalTitle").textContent = title;
+      document.getElementById("modalBody").innerHTML = html;
+      document.getElementById("modalBackdrop").classList.remove("hidden");
+    }
+
+    function closeModal() {
+      document.getElementById("modalBackdrop").classList.add("hidden");
+    }
+
+    function openHandoffModal(leadId, leadName) {
+      const reps = state.agents.filter((a) => a.agent_type === "sales_rep" && a.is_active);
+      const options = reps.map((r) => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join("");
+      openModal(`Handoff Lead: ${leadName}`, `
+        <form id="handoffModalForm" class="space-y-3">
+          <label class="flex items-center gap-2 font-medium text-slate-700">
+            <input type="checkbox" id="handoffAuto" checked class="rounded border-slate-300" />
+            Auto-assign via Sales Rep routing rules
+          </label>
+          <div>
+            <label class="block text-slate-600 mb-1">Or select specific Sales Rep:</label>
+            <select id="handoffTarget" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
+              <option value="">-- Auto-select --</option>
+              ${options}
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 mb-1">Handoff Note (appended to LeadNote):</label>
+            <input id="handoffNote" value="Qualified; site visit scheduled" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+          <button type="submit" class="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-medium">
+            Confirm Handoff
+          </button>
+        </form>
+      `);
+      document.getElementById("handoffModalForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const targetId = document.getElementById("handoffTarget").value || null;
+        const autoAssign = targetId ? false : document.getElementById("handoffAuto").checked;
+        const note = document.getElementById("handoffNote").value.trim() || null;
+        try {
+          const log = await apiFetch(`/api/v1/leads/${leadId}/handoff`, {
+            method: "POST",
+            body: JSON.stringify({ target_agent_id: targetId, auto_assign_sales_rep: autoAssign, note }),
+          });
+          closeModal();
+          showToast(`Handed off: ${log.reason || "Success"}`);
+          await Promise.all([loadLeads(), loadAgents()]);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      };
+    }
+
+    function openReassignModal(leadId, leadName) {
+      const active = state.agents.filter((a) => a.is_active);
+      const options = active.map((a) => `<option value="${a.id}">${escapeHtml(a.name)} (${a.agent_type})</option>`).join("");
+      openModal(`Reassign Lead: ${leadName}`, `
+        <form id="reassignModalForm" class="space-y-3">
+          <div>
+            <label class="block text-slate-600 mb-1">Target Agent:</label>
+            <select id="reassignTarget" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
+              ${options}
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 mb-1">Reason:</label>
+            <input id="reassignReason" value="Manual manager reassignment" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          </div>
+          <button type="submit" class="w-full px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-medium">
+            Confirm Reassignment
+          </button>
+        </form>
+      `);
+      document.getElementById("reassignModalForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const targetId = document.getElementById("reassignTarget").value;
+        const reason = document.getElementById("reassignReason").value.trim() || null;
+        try {
+          const log = await apiFetch(`/api/v1/leads/${leadId}/reassign`, {
+            method: "POST",
+            body: JSON.stringify({ target_agent_id: targetId, reason }),
+          });
+          closeModal();
+          showToast(`Reassigned: ${log.reason || "Success"}`);
+          await Promise.all([loadLeads(), loadAgents()]);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      };
+    }
+
+    async function openLogsModal(leadId, leadName) {
+      openModal(`Assignment Audit Logs: ${leadName}`, '<p class="text-slate-400">Loading logs...</p>');
+      try {
+        const logs = await apiFetch(`/api/v1/leads/${leadId}/assignment-logs`);
+        const agentById = Object.fromEntries(state.agents.map((a) => [a.id, a.name]));
+        if (!logs.length) {
+          document.getElementById("modalBody").innerHTML = '<p class="text-slate-400">No assignment logs recorded for this lead yet.</p>';
+          return;
+        }
+        document.getElementById("modalBody").innerHTML = logs.map((l) => `
+          <div class="rounded-lg border border-slate-200 p-3 space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 font-mono font-semibold">${escapeHtml(l.assignment_type)}</span>
+              <span class="text-[11px] text-slate-400">${new Date(l.created_at).toLocaleString()}</span>
+            </div>
+            <div class="text-slate-800">
+              Assigned: <strong>${escapeHtml(agentById[l.agent_id] || l.agent_id || "None")}</strong>
+              ${l.previous_agent_id ? ` · Previous: <span class="text-slate-600">${escapeHtml(agentById[l.previous_agent_id] || l.previous_agent_id)}</span>` : ""}
+            </div>
+            <div class="text-slate-500">${escapeHtml(l.reason || "—")}</div>
+          </div>
+        `).join("");
+      } catch (err) {
+        document.getElementById("modalBody").innerHTML = `<p class="text-rose-600">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    document.getElementById("agentForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        name: fd.get("name"),
+        email: fd.get("email") || null,
+        agent_type: fd.get("agent_type"),
+        team: fd.get("team") || null,
+        weight: Number(fd.get("weight") || 1),
+        max_daily_leads: fd.get("max_daily_leads") ? Number(fd.get("max_daily_leads")) : null,
+      };
+      try {
+        await apiFetch("/api/v1/routing/agents", { method: "POST", body: JSON.stringify(payload) });
+        e.target.reset();
+        showToast(`Created agent '${payload.name}'`);
+        await loadAgents();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    document.getElementById("ruleForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const splitList = (val) => (val || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const conditions = {};
+      const sources = splitList(fd.get("source_types"));
+      const projects = splitList(fd.get("project_ids"));
+      const budgetMin = fd.get("budget_min");
+      if (sources.length) conditions.source_types = sources;
+      if (projects.length) conditions.project_ids = projects;
+      if (budgetMin) conditions.budget_min = Number(budgetMin);
+
+      const payload = {
+        name: fd.get("name"),
+        priority: Number(fd.get("priority") || 100),
+        target_agent_type: fd.get("target_agent_type"),
+        strategy: fd.get("strategy"),
+        is_fallback: fd.get("is_fallback") === "on",
+        conditions,
+        target_agent_ids: fd.getAll("target_agent_ids"),
+      };
+      try {
+        await apiFetch("/api/v1/routing/rules", { method: "POST", body: JSON.stringify(payload) });
+        e.target.reset();
+        showToast(`Created rule '${payload.name}'`);
+        await loadRules();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    document.getElementById("generateKeyBtn").addEventListener("click", async () => {
+      try {
+        const res = await apiFetch("/api/v1/api-clients", {
+          method: "POST",
+          body: JSON.stringify({
+            name: `Routing Tester ${new Date().toLocaleTimeString()}`,
+            source_type: "magicbricks",
+            allow_re_engage: true,
+          }),
+        });
+        document.getElementById("simApiKey").value = res.api_key;
+        showToast("Generated API key for magicbricks and filled simulator");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    document.getElementById("simForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const requirement = {};
+      if (fd.get("max_budget")) requirement.max_budget = Number(fd.get("max_budget"));
+      if (fd.get("bhk")) requirement.bhk = fd.get("bhk");
+
+      const payload = {
+        api_key: fd.get("api_key"),
+        lead: {
+          name: fd.get("name"),
+          phone: fd.get("phone"),
+          project_id: fd.get("project_id") || null,
+        },
+        requirement: Object.keys(requirement).length ? requirement : null,
+        note: fd.get("note") || null,
+      };
+      try {
+        const res = await apiFetch("/api/v1/leads/create", { method: "POST", body: JSON.stringify(payload) });
+        const box = document.getElementById("simResponseBox");
+        box.textContent = JSON.stringify(res, null, 2);
+        box.classList.remove("hidden");
+        showToast(`Lead queued (${res.status}). Refreshing assignment state...`);
+        setTimeout(() => {
+          loadLeads();
+          loadAgents();
+        }, 600);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    document.getElementById("leadSearchInput").addEventListener("input", loadLeads);
+    document.getElementById("refreshBtn").addEventListener("click", refreshAll);
+
+    async function refreshAll() {
+      await Promise.all([loadHealth(), loadAgents(), loadRules(), loadLeads()]);
+    }
+
+    refreshAll();
+  </script>
+</body>
+</html>

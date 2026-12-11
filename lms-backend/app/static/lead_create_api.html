@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lead Create API Tester — Sell-Dwell</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- Top Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a href="/dashboard" class="text-xs font-medium text-slate-500 hover:text-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50">
+          ← Dashboard
+        </a>
+        <div>
+          <div class="text-[11px] text-slate-400">Lead Integrations / Lead Create API</div>
+          <h1 class="text-lg font-semibold text-slate-900">Lead Create API — Live Tester</h1>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <button onclick="copyEndpoint()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium text-xs">
+          Copy Endpoint URL
+        </button>
+        <button onclick="sendLeadCreateTest()" class="px-4 py-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-700 font-medium text-xs">
+          Send Lead Create Request
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-xs font-medium"></div>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6">
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        <p class="text-xs text-slate-600">
+          Endpoint: <code id="endpointDisplay" class="bg-slate-100 px-2 py-0.5 rounded font-mono text-slate-900"></code>
+        </p>
+        <span class="text-xs text-slate-500">Use a fresh <code>phone</code> to create a new lead, or an existing <code>phone</code> to test re-engagement.</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">JSON Request Body</label>
+          <textarea id="leadCreatePayload" rows="20" class="w-full font-mono text-xs p-3 rounded-lg border border-slate-300 bg-slate-50"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Response</label>
+          <pre id="leadCreateResponse" class="w-full h-[380px] overflow-auto font-mono text-xs p-3 rounded-lg border border-slate-200 bg-slate-900 text-emerald-300">Click "Send Lead Create Request" to test...</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const endpointUrl = `${window.location.origin}/api/v1/leads/create`;
+    document.getElementById('endpointDisplay').textContent = `POST ${endpointUrl}`;
+
+    document.getElementById('leadCreatePayload').value = JSON.stringify({
+      api_key: "test_key_123",
+      form_id: "partner_form_01",
+      campaign: {
+        srd: "srd_google_01",
+        campaign_id: "camp_2026"
+      },
+      lead: {
+        name: "Ananya Verma",
+        email: "ananya@example.com",
+        phone: "9998887776",
+        project_id: "proj_skyline_01",
+        sales: "agent_rahul",
+        profile: {
+          company: "Verma Associates"
+        }
+      },
+      requirement: {
+        bhk: 3,
+        property_type: "Apartment",
+        purpose: "Self Use",
+        locations: ["Baner", "Wakad"],
+        min_budget: 8000000,
+        max_budget: 12000000,
+        min_possession: "2026-12",
+        max_possession: "2027-06"
+      },
+      custom_fields: {
+        preferred_floor: "high"
+      },
+      note: "Interested in 3 BHK east-facing unit."
+    }, null, 2);
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-xs font-medium ${
+        isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'
+      }`;
+      setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    async function copyEndpoint() {
+      await navigator.clipboard.writeText(endpointUrl);
+      showToast('Endpoint URL copied!');
+    }
+
+    async function sendLeadCreateTest() {
+      const raw = document.getElementById('leadCreatePayload').value;
+      const out = document.getElementById('leadCreateResponse');
+      try {
+        JSON.parse(raw);
+      } catch (e) {
+        out.textContent = 'Invalid JSON: ' + e.message;
+        return;
+      }
+      const res = await fetch('/api/v1/leads/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: raw,
+      });
+      const data = await res.json();
+      out.textContent = `HTTP ${res.status}\n` + JSON.stringify(data, null, 2);
+      showToast(res.ok ? 'Lead sent! Check /dashboard' : (data.detail || 'Request failed'), !res.ok);
+    }
+  </script>
+</body>
+</html>

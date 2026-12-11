@@ -1,0 +1,80 @@
+services:
+  - type: web
+    name: sell-dwell-api
+    runtime: python
+    rootDir: lms-backend
+    buildCommand: pip install -r requirements.txt && alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_NAME
+        value: LMS Webhook Service
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DEFAULT_PHONE_REGION
+        value: IN
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: sell-dwell-redis
+          property: connectionString
+      - key: SDK_ALLOWED_ORIGINS
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_OAUTH_REDIRECT_URI
+        sync: false
+      - key: META_LOGIN_CONFIG_ID
+        sync: false
+      - key: CTC_PROVIDER_WEBHOOK_URL
+        sync: false
+      - key: CTC_PROVIDER_API_KEY
+        sync: false
+
+  - type: worker
+    name: sell-dwell-worker
+    runtime: python
+    rootDir: lms-backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: arq app.workers.lead_tasks.WorkerSettings
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DEFAULT_PHONE_REGION
+        value: IN
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: sell-dwell-redis
+          property: connectionString
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_OAUTH_REDIRECT_URI
+        sync: false
+      - key: CTC_PROVIDER_WEBHOOK_URL
+        sync: false
+      - key: CTC_PROVIDER_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: sell-dwell-redis
+    plan: free
+    ipAllowList: []

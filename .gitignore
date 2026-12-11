@@ -1,0 +1,20 @@
+# Environments & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local tooling / audit artifacts
+.commitshow/
+.playwright-mcp/
+*.log
+.DS_Store
