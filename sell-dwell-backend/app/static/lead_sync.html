@@ -247,7 +247,7 @@
           <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
             <div>
               <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-700">Facebook Lead Form Question Mapping</h3>
-              <p class="text-xs text-slate-500">Map Meta form question keys to Sell.dwell Lead fields (<code class="bg-slate-200/60 px-1 rounded">name</code>, <code class="bg-slate-200/60 px-1 rounded">phone</code>, <code class="bg-slate-200/60 px-1 rounded">email</code>, <code class="bg-slate-200/60 px-1 rounded">project_name</code>, <code class="bg-slate-200/60 px-1 rounded">campaign_id</code>).</p>
+              <p class="text-xs text-slate-500">Map Meta form question keys to Sell.dwell Lead fields (<code class="bg-slate-200/60 px-1 rounded">name</code>, <code class="bg-slate-200/60 px-1 rounded">phone</code>, <code class="bg-slate-200/60 px-1 rounded">email</code>, <code class="bg-slate-200/60 px-1 rounded">project_name</code>, <code class="bg-slate-200/60 px-1 rounded">campaign_id</code>, <code class="bg-slate-200/60 px-1 rounded">company</code>, <code class="bg-slate-200/60 px-1 rounded">note</code>, <code class="bg-slate-200/60 px-1 rounded">custom_fields</code>).</p>
             </div>
             <button type="button" onclick="saveQuestionMappings()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium">
               Save Mappings
@@ -769,7 +769,7 @@
       }
 
       mappingSection.classList.remove('hidden');
-      const sellDwellFields = ['', 'name', 'phone', 'email', 'project_name', 'campaign_id'];
+      const sellDwellFields = ['', 'name', 'phone', 'email', 'project_name', 'campaign_id', 'company', 'note', 'custom_fields'];
       tbody.innerHTML = form.questions.map(q => `
         <tr>
           <td class="px-4 py-2 text-slate-800">${esc(q.label || q.key)}</td>

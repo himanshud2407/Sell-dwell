@@ -15,7 +15,16 @@ SyncFrequency = Literal[
     "Monthly",
 ]
 
-AllowedSellDwellField = Literal["name", "phone", "email", "project_name", "campaign_id"]
+AllowedSellDwellField = Literal[
+    "name",
+    "phone",
+    "email",
+    "project_name",
+    "campaign_id",
+    "company",
+    "note",
+    "custom_fields",
+]
 
 
 class FetchPagesRequest(BaseModel):

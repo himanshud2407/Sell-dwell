@@ -84,6 +84,45 @@ async def _managed_http_client(http_client: httpx.AsyncClient | None):
         yield client
 
 
+async def forward_lead_to_chatbotx(lead: Lead) -> None:
+    """Forward a newly saved Facebook lead to the ChatbotX inbound webhook."""
+    webhook_url = (get_settings().chatbotx_webhook_url or "").strip()
+    if not webhook_url:
+        logger.warning("CHATBOTX_WEBHOOK_URL is not set; skipping ChatbotX sync")
+        return
+
+    headers: dict[str, str] = {"Content-Type": "application/json"}
+    if lead.facebook_lead_id:
+        headers["Idempotency-Key"] = str(lead.facebook_lead_id)
+
+    payload: dict[str, Any] = {
+        "lead_id": lead.facebook_lead_id,
+        "full_name": lead.name,
+        "email": lead.email,
+        "phone": lead.phone,
+    }
+    if lead.custom_fields:
+        payload["custom_fields"] = lead.custom_fields
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(webhook_url, json=payload, headers=headers)
+
+        if not response.is_success:
+            logger.error(
+                "ChatbotX webhook failed: status=%s body=%s",
+                response.status_code,
+                response.text,
+            )
+    except Exception as exc:
+        # Log without breaking or rolling back the LMS lead save
+        logger.exception(
+            "Error forwarding lead to ChatbotX: lead_id=%s error=%s",
+            lead.facebook_lead_id,
+            exc,
+        )
+
+
 async def _graph_get(
     client: httpx.AsyncClient,
     url: str,
@@ -166,20 +205,30 @@ async def fetch_and_store_leadgen_forms_from_facebook(
     for form in forms:
         form_id = str(form["id"])
         existing_form = await db.get(FacebookLeadForm, form_id)
-        if existing_form is not None:
-            continue
-
-        form_doc = FacebookLeadForm(
-            id=form_id,
-            page_id=page_id,
-            form_name=form.get("name") or form_id,
-        )
-        db.add(form_doc)
+        if existing_form is None:
+            form_doc = FacebookLeadForm(
+                id=form_id,
+                page_id=page_id,
+                form_name=form.get("name") or form_id,
+            )
+            db.add(form_doc)
+            existing_keys: set[str] = set()
+        else:
+            if form.get("name"):
+                existing_form.form_name = form["name"]
+            existing_keys = set(
+                await db.scalars(
+                    select(FacebookLeadFormQuestion.key).where(
+                        FacebookLeadFormQuestion.form_id == form_id
+                    )
+                )
+            )
 
         for q in form.get("questions") or []:
             key = q.get("key")
-            if not key:
+            if not key or key in existing_keys:
                 continue
+            existing_keys.add(key)
             question_doc = FacebookLeadFormQuestion(
                 form_id=form_id,
                 meta_question_id=str(q["id"]) if q.get("id") else None,
@@ -309,6 +358,22 @@ class FacebookSyncRunner:
         self.form_id = source.facebook_lead_form_id
         self.last_synced_at = source.last_synced_at
         self._question_map: dict[str, str] | None = None
+        self._default_project_name: str | None = None
+        self._default_project_loaded: bool = False
+
+    async def get_default_project_name(self, db: AsyncSession) -> str | None:
+        """Return the synced Facebook Lead Form name as a fallback project_name."""
+        if self._default_project_loaded:
+            return self._default_project_name
+
+        self._default_project_loaded = True
+        if not self.form_id:
+            return None
+
+        form = await db.get(FacebookLeadForm, self.form_id)
+        if form is not None and form.form_name:
+            self._default_project_name = form.form_name
+        return self._default_project_name
 
     async def get_form_questions_mapping(self, db: AsyncSession) -> dict[str, str]:
         """Return `{meta_question_key: sell_dwell_field_name}` for the source's form."""
@@ -377,21 +442,38 @@ class FacebookSyncRunner:
         self,
         lead_payload: dict[str, Any],
         question_map: dict[str, str],
+        default_project_name: str | None = None,
     ) -> CanonicalLead:
         """Transform Meta `field_data` into a validated `CanonicalLead`."""
         settings = get_settings()
         # Meta sends some fields, like inbox_url, without any values
-        lead_data = {
-            item["name"]: item["values"][0]
-            for item in lead_payload.get("field_data") or []
-            if item.get("values")
-        }
+        lead_data: dict[str, Any] = {}
+        for item in lead_payload.get("field_data") or []:
+            values = item.get("values")
+            if not values:
+                continue
+            lead_data[item["name"]] = (
+                values[0]
+                if len(values) == 1
+                else ", ".join(str(v) for v in values if v is not None)
+            )
 
         if question_map:
-            mapped: dict[str, Any] = {
-                question_map[k]: v for k, v in lead_data.items() if k in question_map
-            }
+            mapped: dict[str, Any] = {}
+            custom_fields: dict[str, Any] = {}
+            for k, v in lead_data.items():
+                target = question_map.get(k)
+                if target == "custom_fields" or target is None:
+                    custom_fields[k] = v
+                else:
+                    mapped[target] = v
+
+            if custom_fields:
+                mapped["custom_fields"] = custom_fields
+
             mapped["source_type"] = "facebook"
+            if not mapped.get("project_name") and default_project_name:
+                mapped["project_name"] = default_project_name
             if not mapped.get("campaign_id") and self.form_id:
                 mapped["campaign_id"] = self.form_id
             mapped["phone"] = normalize_phone(
@@ -404,8 +486,16 @@ class FacebookSyncRunner:
                 raise PayloadNormalizationError(messages) from exc
 
         # Fallback when no explicit form question mappings are configured
+        if not lead_data.get("project_name") and default_project_name:
+            lead_data["project_name"] = default_project_name
         if "campaign_id" not in lead_data and self.form_id:
             lead_data["campaign_id"] = self.form_id
+        from app.services.normalizer import DEFAULT_FIELD_MAP
+
+        known_keys = {alias for aliases in DEFAULT_FIELD_MAP.values() for alias in aliases}
+        extra_fields = {k: v for k, v in lead_data.items() if k not in known_keys}
+        if extra_fields and "custom_fields" not in lead_data:
+            lead_data["custom_fields"] = extra_fields
         return normalize_lead_payload(
             raw_payload=lead_data,
             source_type="facebook",
@@ -451,9 +541,14 @@ class FacebookSyncRunner:
             return "skipped"
 
         question_map = await self.get_form_questions_mapping(db)
+        default_project_name = await self.get_default_project_name(db)
 
         try:
-            canonical = self._build_canonical_lead(lead_payload, question_map)
+            canonical = self._build_canonical_lead(
+                lead_payload,
+                question_map,
+                default_project_name=default_project_name,
+            )
             result = await upsert_lead(db=db, canonical=canonical, allow_re_engage=False)
 
             if result.status == "duplicate_ignored":
@@ -468,6 +563,8 @@ class FacebookSyncRunner:
             result.lead.facebook_lead_id = fb_lead_id
             result.lead.facebook_form_id = self.form_id
             await db.commit()
+
+            await forward_lead_to_chatbotx(result.lead)
 
             if enqueue_fn is not None:
                 await enqueue_fn(str(result.lead.id), "new_lead", "facebook")

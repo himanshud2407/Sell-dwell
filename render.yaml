@@ -42,6 +42,8 @@ services:
         sync: false
       - key: CTC_PROVIDER_API_KEY
         sync: false
+      - key: CHATBOTX_WEBHOOK_URL
+        sync: false
 
   - type: worker
     name: sell-dwell-worker
@@ -72,6 +74,8 @@ services:
       - key: CTC_PROVIDER_WEBHOOK_URL
         sync: false
       - key: CTC_PROVIDER_API_KEY
+        sync: false
+      - key: CHATBOTX_WEBHOOK_URL
         sync: false
 
   - type: keyvalue

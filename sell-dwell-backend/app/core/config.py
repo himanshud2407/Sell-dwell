@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     admin_password: str | None = None
     ctc_provider_webhook_url: str | None = None
     ctc_provider_api_key: str | None = None
+    chatbotx_webhook_url: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
